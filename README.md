@@ -1,36 +1,82 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AttendPass — QR Code + Student Login Attendance Token System
 
-## Getting Started
+A zero-to-low-cost web application that links a **time-sensitive rotating lecture QR code** to an **authenticated university student session**, mints a **single-use digital attendance pass**, and lets TAs **scan and burn** it at the next lab session—no Apple Developer certificates or NFC hardware required.
 
-First, run the development server:
+## Architecture
+
+| Component | Stack | Role |
+| --- | --- | --- |
+| **Frontend & API** | Next.js (App Router, TypeScript, Tailwind CSS) | Professor projector (`/lecture`), Student claim (`/claim`) & wallet (`/passes`), TA scanner (`/redeem`), Admin (`/admin`). |
+| **Auth & Database** | **Supabase** (PostgreSQL + Magic Link / OTP / University SSO) + Local Demo Mode | Enforces `@university.edu` email domain and stores token states (`ACTIVE`, `REDEEMED`, `EXPIRED`). |
+| **Anti-Cheating TOTP** | HMAC-SHA256 (`src/lib/totp.ts`) | Rotates the lecture QR `code` every 15–30 seconds so photographed QR links expire before remote friends can use them. |
+| **Wallet Pass (Optional)** | **Google Wallet REST API** (`src/lib/google-wallet.ts`) | Generates signed "Add to Google Wallet" pass links alongside the in-app QR pass. |
+
+---
+
+## Quick Start (Local Demo Mode — 30 Seconds)
+
+Out of the box, if Supabase environment variables are not set (or `DEMO_MODE=true`), the app runs with a local file-backed database (`.data/db.json`) and instant university-email sign-in so you can test the entire flow immediately:
 
 ```bash
+cp .env.example .env.local
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000):
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. **Professor (`/lecture`)**: Unlock with Staff PIN `2468` (or sign in as `prof@uni.edu`). Project the rotating QR code for `LECTURE_12`.
+2. **Student (`/claim` or click the claim URL)**: Sign in as `alex@uni.edu` to mint your single-use `tok_...` pass.
+3. **TA (`/redeem`)**: Unlock with Staff PIN `2468` (or `ta@uni.edu`). Scan the student's QR code via webcam/phone camera or paste the `tok_...` ID:
+   - First scan flashes **green**: `"Redeemed for Alex Morgan — LECTURE_12 Token Used."`
+   - Second scan (screenshot/replay) flashes **red**: `"Already Redeemed at ..."`
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+---
 
-## Learn More
+## Production Deployment (Supabase + Vercel)
 
-To learn more about Next.js, take a look at the following resources:
+### 1. Initialize Supabase
+1. Create a free project at [supabase.com](https://supabase.com).
+2. Open the **SQL Editor** and run [`supabase/schema.sql`](supabase/schema.sql).
+3. In **Authentication → URL Configuration**, add your production callback URL:
+   - `https://your-app.vercel.app/api/auth/callback`
+4. *(Optional)* Configure a University SSO provider (Azure/Entra, Google Workspace, Okta/SAML) in Supabase Auth and set `NEXT_PUBLIC_SSO_PROVIDER`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### 2. Configure Environment Variables
+Copy `.env.example` to `.env.local` (or set in Vercel Project Settings):
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```env
+DEMO_MODE=false
+NEXT_PUBLIC_APP_URL=https://your-app.vercel.app
+ALLOWED_EMAIL_DOMAIN=your-university.edu
+APP_TIMEZONE=America/New_York
+STAFF_EMAILS=prof@your-university.edu,ta@your-university.edu
+STAFF_PIN=
 
-## Deploy on Vercel
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### 3. Optional: Google Wallet Pass API
+To enable the **"Add to Google Wallet"** button on student passes:
+1. Create a Google Wallet Issuer account and a Generic Pass Class in the Google Pay & Wallet Console.
+2. Set `GOOGLE_WALLET_ISSUER_ID`, `GOOGLE_WALLET_CLASS_ID`, `GOOGLE_WALLET_CLIENT_EMAIL`, and `GOOGLE_WALLET_PRIVATE_KEY`.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### 4. Deploy to Vercel
+Push this repository to GitHub and import it in [Vercel](https://vercel.com).
+
+---
+
+## Development & Testing
+
+```bash
+npm run typecheck   # TypeScript check
+npm run lint        # ESLint
+npm test            # Vitest unit & atomic redemption tests
+npm run build       # Production Next.js build
+```
+
+## License
+
+[MIT](LICENSE)
