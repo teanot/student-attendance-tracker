@@ -27,6 +27,7 @@ export function AuthGate({
 }: AuthGateProps) {
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
+  const [otpCode, setOtpCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [magicLinkSent, setMagicLinkSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,6 +95,31 @@ export function AuthGate({
     }
   }
 
+  async function handleVerifyOtp(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const supabase = createSupabaseBrowserClient();
+      if (!supabase) {
+        setError('Supabase client is not configured.');
+        return;
+      }
+      const { error: verifyError } = await supabase.auth.verifyOtp({
+        email: email.trim().toLowerCase(),
+        token: otpCode.trim(),
+        type: 'email',
+      });
+      if (verifyError) {
+        setError(verifyError.message);
+        return;
+      }
+      onSuccess?.();
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function handleSsoLogin() {
     setError(null);
     const supabase = createSupabaseBrowserClient();
@@ -141,11 +167,51 @@ export function AuthGate({
       )}
 
       {magicLinkSent ? (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
-          <p className="font-medium">Check your university inbox!</p>
-          <p className="mt-1 text-xs opacity-90">
-            We sent a one-click sign-in link to <strong>{email}</strong>.
-          </p>
+        <div className="space-y-4">
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
+            <p className="font-medium">Check your university inbox!</p>
+            <p className="mt-1 text-xs opacity-90">
+              We sent a one-click Magic Link to <strong>{email}</strong>. Click it, or
+              enter the 6-digit code from the email below:
+            </p>
+          </div>
+
+          <form onSubmit={handleVerifyOtp} className="space-y-3">
+            <input
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              value={otpCode}
+              onChange={(e) => setOtpCode(e.target.value)}
+              placeholder="6-digit code (optional)"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-center font-mono text-base tracking-widest text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+            />
+            {error && (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-300">
+                {error}
+              </div>
+            )}
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                disabled={loading || otpCode.trim().length < 6}
+                className="flex-1 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+              >
+                {loading ? 'Verifying...' : 'Verify 6-Digit Code'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMagicLinkSent(false);
+                  setOtpCode('');
+                  setError(null);
+                }}
+                className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                Resend
+              </button>
+            </div>
+          </form>
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">

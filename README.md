@@ -35,12 +35,17 @@ Open [http://localhost:3000](http://localhost:3000):
 
 ## Production Deployment (Supabase + Vercel)
 
-### 1. Initialize Supabase
-1. Create a free project at [supabase.com](https://supabase.com).
+### 1. Initialize Supabase (Free Tier — Magic Link + PostgreSQL)
+1. Create a free project at [supabase.com](https://supabase.com) (no credit card required).
 2. Open the **SQL Editor** and run [`supabase/schema.sql`](supabase/schema.sql).
-3. In **Authentication → URL Configuration**, add your production callback URL:
-   - `https://your-app.vercel.app/api/auth/callback`
-4. *(Optional)* Configure a University SSO provider (Azure/Entra, Google Workspace, Okta/SAML) in Supabase Auth and set `NEXT_PUBLIC_SSO_PROVIDER`.
+3. In **Authentication → URL Configuration**:
+   - Set **Site URL** to `https://your-app.vercel.app` (or `http://localhost:3000` for local testing).
+   - Add Redirect URLs: `https://your-app.vercel.app/api/auth/callback` and `http://localhost:3000/api/auth/callback`.
+4. *(Recommended for mobile QR scanning)* In **Authentication → Email Templates → Magic Link**, include both the link and the 6-digit OTP token so students can either click the link or type the 6-digit code in their camera browser:
+   ```html
+   <p><a href="{{ .ConfirmationURL }}">Sign in to AttendPass</a></p>
+   <p>Or enter this 6-digit code: <strong>{{ .Token }}</strong></p>
+   ```
 
 ### 2. Configure Environment Variables
 Copy `.env.example` to `.env.local` (or set in Vercel Project Settings):
@@ -48,9 +53,9 @@ Copy `.env.example` to `.env.local` (or set in Vercel Project Settings):
 ```env
 DEMO_MODE=false
 NEXT_PUBLIC_APP_URL=https://your-app.vercel.app
-ALLOWED_EMAIL_DOMAIN=your-university.edu
-APP_TIMEZONE=America/New_York
-STAFF_EMAILS=prof@your-university.edu,ta@your-university.edu
+ALLOWED_EMAIL_DOMAIN=haw-hamburg.de
+APP_TIMEZONE=Europe/Berlin
+STAFF_EMAILS=prof@haw-hamburg.de,ta@haw-hamburg.de
 STAFF_PIN=
 
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
