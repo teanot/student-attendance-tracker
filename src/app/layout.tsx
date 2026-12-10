@@ -19,7 +19,11 @@ export const metadata: Metadata = {
     'Zero-cost QR Code + University Login attendance token system with rotating TOTP lecture codes and single-use lab redemption.',
 };
 
-export default function RootLayout({ children }: LayoutProps<'/'>) {
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
     <html
       lang="en"
