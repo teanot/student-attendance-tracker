@@ -9,6 +9,7 @@ import { TokenPassCard } from '@/components/TokenPassCard';
 import {
   claimToken,
   getAuthState,
+  subscribeAuthChanges,
   type AuthState,
 } from '@/lib/client-backend';
 import type { AttendanceToken } from '@/lib/types';
@@ -32,11 +33,16 @@ function ClaimContent() {
 
   useEffect(() => {
     let active = true;
-    getAuthState().then((data) => {
-      if (active) setAuth(data);
-    });
+    const refresh = () => {
+      getAuthState().then((data) => {
+        if (active) setAuth(data);
+      });
+    };
+    refresh();
+    const unsub = subscribeAuthChanges(refresh);
     return () => {
       active = false;
+      unsub();
     };
   }, []);
 

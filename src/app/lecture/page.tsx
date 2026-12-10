@@ -16,6 +16,7 @@ import {
   getAuthState,
   getLectureQrPayload,
   listSessions,
+  subscribeAuthChanges,
   upsertSession,
   type AuthState,
   type QrPayload,
@@ -53,14 +54,19 @@ export default function LectureProjectorPage() {
 
   useEffect(() => {
     let active = true;
-    getAuthState().then((data) => {
-      if (active) {
-        setAuth(data);
-        setNewLabDate((prev) => prev || new Date().toISOString().slice(0, 10));
-      }
-    });
+    const refresh = () => {
+      getAuthState().then((data) => {
+        if (active) {
+          setAuth(data);
+          setNewLabDate((prev) => prev || new Date().toISOString().slice(0, 10));
+        }
+      });
+    };
+    refresh();
+    const unsub = subscribeAuthChanges(refresh);
     return () => {
       active = false;
+      unsub();
     };
   }, []);
 

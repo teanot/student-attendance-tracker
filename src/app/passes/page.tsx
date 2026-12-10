@@ -7,6 +7,7 @@ import { TokenPassCard } from '@/components/TokenPassCard';
 import {
   getAuthState,
   listMyTokens,
+  subscribeAuthChanges,
   type AuthState,
   type EnrichedToken,
 } from '@/lib/client-backend';
@@ -33,11 +34,16 @@ export default function MyPassesPage() {
 
   useEffect(() => {
     let active = true;
-    getAuthState().then((data) => {
-      if (active) setAuth(data);
-    });
+    const refresh = () => {
+      getAuthState().then((data) => {
+        if (active) setAuth(data);
+      });
+    };
+    refresh();
+    const unsub = subscribeAuthChanges(refresh);
     return () => {
       active = false;
+      unsub();
     };
   }, []);
 

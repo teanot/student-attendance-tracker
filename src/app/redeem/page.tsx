@@ -12,6 +12,7 @@ import { StaffGate } from '@/components/StaffGate';
 import {
   getAuthState,
   redeemToken as redeemTokenBackend,
+  subscribeAuthChanges,
   type AuthState,
 } from '@/lib/client-backend';
 import type { RedeemTokenResult } from '@/lib/types';
@@ -44,14 +45,19 @@ export default function RedeemScannerPage() {
 
   useEffect(() => {
     let active = true;
-    getAuthState().then((data) => {
-      if (active) {
-        setAuth(data);
-        setLabDate((prev) => prev || new Date().toISOString().slice(0, 10));
-      }
-    });
+    const refresh = () => {
+      getAuthState().then((data) => {
+        if (active) {
+          setAuth(data);
+          setLabDate((prev) => prev || new Date().toISOString().slice(0, 10));
+        }
+      });
+    };
+    refresh();
+    const unsub = subscribeAuthChanges(refresh);
     return () => {
       active = false;
+      unsub();
     };
   }, []);
 

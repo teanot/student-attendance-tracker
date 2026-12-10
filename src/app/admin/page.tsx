@@ -10,6 +10,7 @@ import {
   listAllTokens,
   listRoster,
   listSessions,
+  subscribeAuthChanges,
   updateSessionField,
   uploadRosterCsv,
   upsertSession,
@@ -58,14 +59,19 @@ export default function AdminPage() {
 
   useEffect(() => {
     let active = true;
-    getAuthState().then((data) => {
-      if (active) {
-        setAuth(data);
-        setLabDate((prev) => prev || new Date().toISOString().slice(0, 10));
-      }
-    });
+    const refresh = () => {
+      getAuthState().then((data) => {
+        if (active) {
+          setAuth(data);
+          setLabDate((prev) => prev || new Date().toISOString().slice(0, 10));
+        }
+      });
+    };
+    refresh();
+    const unsub = subscribeAuthChanges(refresh);
     return () => {
       active = false;
+      unsub();
     };
   }, []);
 

@@ -141,6 +141,28 @@ function buildClaimUrl(lectureId: string, code: string): string {
 // Auth
 // ============================================================================
 
+export function subscribeAuthChanges(onChange: () => void): () => void {
+  window.addEventListener('attendpass-auth-changed', onChange);
+  const sb = getSupabaseBrowserClient();
+  const { data: sub } = sb
+    ? sb.auth.onAuthStateChange((event) => {
+        if (
+          event === 'SIGNED_IN' ||
+          event === 'SIGNED_OUT' ||
+          event === 'TOKEN_REFRESHED' ||
+          event === 'USER_UPDATED'
+        ) {
+          onChange();
+        }
+      })
+    : { data: null };
+
+  return () => {
+    window.removeEventListener('attendpass-auth-changed', onChange);
+    sub?.subscription.unsubscribe();
+  };
+}
+
 export async function getAuthState(): Promise<AuthState> {
   const demo = isDemoMode();
   const allowedDomains = getAllowedEmailDomains();
