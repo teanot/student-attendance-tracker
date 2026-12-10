@@ -6,15 +6,12 @@ import { useSearchParams } from 'next/navigation';
 import { AlertTriangle, CheckCircle2, Ticket } from 'lucide-react';
 import { AuthGate } from '@/components/AuthGate';
 import { TokenPassCard } from '@/components/TokenPassCard';
-import type { AttendanceToken, AuthUser } from '@/lib/types';
-
-interface AuthState {
-  user: AuthUser | null;
-  demoMode: boolean;
-  allowedDomains: string[];
-  ssoProvider: string | null;
-  ssoLabel: string;
-}
+import {
+  claimToken,
+  getAuthState,
+  type AuthState,
+} from '@/lib/client-backend';
+import type { AttendanceToken } from '@/lib/types';
 
 function ClaimContent() {
   const searchParams = useSearchParams();
@@ -29,18 +26,15 @@ function ClaimContent() {
   const [error, setError] = useState<string | null>(null);
 
   const loadAuth = useCallback(async () => {
-    const res = await fetch('/api/auth/me');
-    const data = await res.json();
+    const data = await getAuthState();
     setAuth(data);
   }, []);
 
   useEffect(() => {
     let active = true;
-    fetch('/api/auth/me')
-      .then((r) => r.json())
-      .then((data) => {
-        if (active) setAuth(data);
-      });
+    getAuthState().then((data) => {
+      if (active) setAuth(data);
+    });
     return () => {
       active = false;
     };
@@ -51,21 +45,16 @@ function ClaimContent() {
     setClaiming(true);
     setError(null);
     try {
-      const res = await fetch('/api/tokens/claim', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session, code }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setError(data.error || 'Could not claim attendance token.');
+      const res = await claimToken(session, code);
+      if (!res.ok || !res.token) {
+        setError(res.error || 'Could not claim attendance token.');
         return;
       }
-      setClaimedToken(data.token);
-      setSessionTitle(data.sessionTitle || session);
-      setAlreadyClaimed(Boolean(data.alreadyClaimed));
+      setClaimedToken(res.token);
+      setSessionTitle(res.sessionTitle || session);
+      setAlreadyClaimed(Boolean(res.alreadyClaimed));
     } catch {
-      setError('Network error while claiming token.');
+      setError('Error while claiming token.');
     } finally {
       setClaiming(false);
     }
@@ -74,24 +63,19 @@ function ClaimContent() {
   useEffect(() => {
     if (!auth?.user || !session || !code || claimedToken || error) return;
     let active = true;
-    fetch('/api/tokens/claim', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ session, code }),
-    })
-      .then((res) => res.json().then((data) => ({ ok: res.ok, data })))
-      .then(({ ok, data }) => {
+    claimToken(session, code)
+      .then((res) => {
         if (!active) return;
-        if (!ok || !data.ok) {
-          setError(data.error || 'Could not claim attendance token.');
+        if (!res.ok || !res.token) {
+          setError(res.error || 'Could not claim attendance token.');
           return;
         }
-        setClaimedToken(data.token);
-        setSessionTitle(data.sessionTitle || session);
-        setAlreadyClaimed(Boolean(data.alreadyClaimed));
+        setClaimedToken(res.token);
+        setSessionTitle(res.sessionTitle || session);
+        setAlreadyClaimed(Boolean(res.alreadyClaimed));
       })
       .catch(() => {
-        if (active) setError('Network error while claiming token.');
+        if (active) setError('Error while claiming token.');
       });
     return () => {
       active = false;
@@ -128,7 +112,7 @@ function ClaimContent() {
   }
 
   if (!auth.user) {
-    const redirectPath = `/claim?session=${encodeURIComponent(
+    const redirectPath = `/claim/?session=${encodeURIComponent(
       session
     )}&code=${encodeURIComponent(code)}`;
 
@@ -140,8 +124,6 @@ function ClaimContent() {
         <AuthGate
           demoMode={auth.demoMode}
           allowedDomains={auth.allowedDomains}
-          ssoProvider={auth.ssoProvider}
-          ssoLabel={auth.ssoLabel}
           redirectPath={redirectPath}
           onSuccess={loadAuth}
           title="Student Sign In to Claim Pass"

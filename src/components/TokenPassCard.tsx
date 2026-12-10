@@ -1,7 +1,6 @@
 'use client';
 
-import { useState } from 'react';
-import { Calendar, CheckCircle2, Clock, Wallet, XCircle } from 'lucide-react';
+import { Calendar, CheckCircle2, Clock, XCircle } from 'lucide-react';
 import { QrCodeDisplay } from './QrCodeDisplay';
 import type { AttendanceToken } from '@/lib/types';
 
@@ -11,53 +10,28 @@ interface TokenPassCardProps {
 }
 
 export function TokenPassCard({ token, lectureTitle }: TokenPassCardProps) {
-  const [walletLoading, setWalletLoading] = useState(false);
-  const [walletNotice, setWalletNotice] = useState<string | null>(null);
-
   const statusStyles = {
     ACTIVE: {
-      badge: 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800',
+      badge:
+        'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800',
       icon: CheckCircle2,
       label: 'ACTIVE PASS',
     },
     REDEEMED: {
-      badge: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+      badge:
+        'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
       icon: Clock,
       label: 'REDEEMED',
     },
     EXPIRED: {
-      badge: 'bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950 dark:text-rose-300 dark:border-rose-800',
+      badge:
+        'bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950 dark:text-rose-300 dark:border-rose-800',
       icon: XCircle,
       label: 'EXPIRED',
     },
   }[token.status];
 
   const StatusIcon = statusStyles.icon;
-
-  async function handleGoogleWallet() {
-    setWalletLoading(true);
-    setWalletNotice(null);
-    try {
-      const res = await fetch('/api/wallet/google', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token_id: token.token_id }),
-      });
-      const data = await res.json();
-      if (data.configured && data.saveUrl) {
-        window.open(data.saveUrl, '_blank', 'noopener,noreferrer');
-      } else {
-        setWalletNotice(
-          data.reason ||
-            'Google Wallet API is optional and not configured on this server. Bookmark this page or show the QR code directly.'
-        );
-      }
-    } catch {
-      setWalletNotice('Could not reach Google Wallet endpoint.');
-    } finally {
-      setWalletLoading(false);
-    }
-  }
 
   return (
     <div className="mx-auto w-full max-w-sm overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-md dark:border-slate-800 dark:bg-slate-900">
@@ -111,24 +85,6 @@ export function TokenPassCard({ token, lectureTitle }: TokenPassCardProps) {
         {token.status === 'REDEEMED' && token.redeemed_at && (
           <p className="mt-3 text-center text-xs text-slate-500 dark:text-slate-400">
             Redeemed at {new Date(token.redeemed_at).toLocaleString()}
-          </p>
-        )}
-
-        {token.status === 'ACTIVE' && (
-          <button
-            type="button"
-            onClick={handleGoogleWallet}
-            disabled={walletLoading}
-            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
-          >
-            <Wallet className="h-4 w-4 text-indigo-500" />
-            {walletLoading ? 'Generating Pass...' : 'Add to Google Wallet'}
-          </button>
-        )}
-
-        {walletNotice && (
-          <p className="mt-2 text-center text-[11px] text-slate-500 dark:text-slate-400">
-            {walletNotice}
           </p>
         )}
       </div>

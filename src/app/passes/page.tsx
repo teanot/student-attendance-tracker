@@ -4,19 +4,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, Ticket } from 'lucide-react';
 import { AuthGate } from '@/components/AuthGate';
 import { TokenPassCard } from '@/components/TokenPassCard';
-import type { AttendanceToken, AuthUser } from '@/lib/types';
-
-interface EnrichedToken extends AttendanceToken {
-  lecture_title?: string;
-}
-
-interface AuthState {
-  user: AuthUser | null;
-  demoMode: boolean;
-  allowedDomains: string[];
-  ssoProvider: string | null;
-  ssoLabel: string;
-}
+import {
+  getAuthState,
+  listMyTokens,
+  type AuthState,
+  type EnrichedToken,
+} from '@/lib/client-backend';
 
 export default function MyPassesPage() {
   const [auth, setAuth] = useState<AuthState | null>(null);
@@ -24,19 +17,15 @@ export default function MyPassesPage() {
   const [loading, setLoading] = useState(false);
 
   const loadAuth = useCallback(async () => {
-    const res = await fetch('/api/auth/me');
-    const data = await res.json();
+    const data = await getAuthState();
     setAuth(data);
   }, []);
 
   const loadTokens = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/tokens/mine');
-      if (res.ok) {
-        const data = await res.json();
-        setTokens(data.tokens ?? []);
-      }
+      const list = await listMyTokens();
+      setTokens(list);
     } finally {
       setLoading(false);
     }
@@ -44,11 +33,9 @@ export default function MyPassesPage() {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/auth/me')
-      .then((r) => r.json())
-      .then((data) => {
-        if (active) setAuth(data);
-      });
+    getAuthState().then((data) => {
+      if (active) setAuth(data);
+    });
     return () => {
       active = false;
     };
@@ -57,11 +44,9 @@ export default function MyPassesPage() {
   useEffect(() => {
     if (!auth?.user) return;
     let active = true;
-    fetch('/api/tokens/mine')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (active && data) setTokens(data.tokens ?? []);
-      });
+    listMyTokens().then((list) => {
+      if (active) setTokens(list);
+    });
     return () => {
       active = false;
     };
@@ -81,9 +66,7 @@ export default function MyPassesPage() {
         <AuthGate
           demoMode={auth.demoMode}
           allowedDomains={auth.allowedDomains}
-          ssoProvider={auth.ssoProvider}
-          ssoLabel={auth.ssoLabel}
-          redirectPath="/passes"
+          redirectPath="/passes/"
           onSuccess={loadAuth}
           title="Sign In to View Your Passes"
         />

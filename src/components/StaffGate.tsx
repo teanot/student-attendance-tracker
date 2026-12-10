@@ -2,14 +2,13 @@
 
 import { useState } from 'react';
 import { KeyRound } from 'lucide-react';
+import { unlockDemoStaffPin } from '@/lib/client-backend';
 import { AuthGate } from './AuthGate';
 
 interface StaffGateProps {
   demoMode: boolean;
   allowedDomains: string[];
   hasStaffPinConfigured: boolean;
-  ssoProvider?: string | null;
-  ssoLabel?: string;
   redirectPath: string;
   onUnlocked: () => void;
 }
@@ -18,34 +17,22 @@ export function StaffGate({
   demoMode,
   allowedDomains,
   hasStaffPinConfigured,
-  ssoProvider,
-  ssoLabel,
   redirectPath,
   onUnlocked,
 }: StaffGateProps) {
   const [pin, setPin] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
 
-  async function handlePinSubmit(e: React.FormEvent) {
+  function handlePinSubmit(e: React.FormEvent) {
     e.preventDefault();
     setPinError(null);
-    setLoading(true);
-    try {
-      const res = await fetch('/api/auth/staff-pin', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pin }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setPinError(data.error || 'Invalid PIN');
-        return;
-      }
-      onUnlocked();
-    } finally {
-      setLoading(false);
+    const res = unlockDemoStaffPin(pin);
+    if (!res.ok) {
+      setPinError(res.error || 'Invalid PIN');
+      return;
     }
+    window.dispatchEvent(new Event('attendpass-auth-changed'));
+    onUnlocked();
   }
 
   return (
@@ -58,7 +45,7 @@ export function StaffGate({
             </div>
             <div>
               <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                Quick Staff PIN Unlock
+                Quick Staff PIN Unlock (Demo)
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 For classroom projectors & TA lab scanners
@@ -76,7 +63,7 @@ export function StaffGate({
             />
             <button
               type="submit"
-              disabled={loading || !pin}
+              disabled={!pin}
               className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-indigo-600 dark:hover:bg-indigo-500"
             >
               Unlock
@@ -91,12 +78,14 @@ export function StaffGate({
       <AuthGate
         demoMode={demoMode}
         allowedDomains={allowedDomains}
-        ssoProvider={ssoProvider}
-        ssoLabel={ssoLabel}
         redirectPath={redirectPath}
         onSuccess={onUnlocked}
         title="Staff Email Sign In"
-        subtitle="Sign in with a Professor or TA email configured in STAFF_EMAILS"
+        subtitle={
+          demoMode
+            ? 'Sign in with a Professor or TA email'
+            : 'Sign in with a Professor or TA email registered in staff_users'
+        }
       />
     </div>
   );

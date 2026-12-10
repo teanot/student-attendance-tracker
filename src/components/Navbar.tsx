@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { LogOut, QrCode, ScanLine, Settings, Ticket } from 'lucide-react';
+import { getAuthState, signOut } from '@/lib/client-backend';
+import { getSupabaseBrowserClient } from '@/lib/supabase-browser';
 import type { AuthUser } from '@/lib/types';
 
 export function Navbar() {
@@ -13,20 +15,37 @@ export function Navbar() {
   const [demoMode, setDemoMode] = useState(false);
 
   useEffect(() => {
-    fetch('/api/auth/me')
-      .then((r) => r.json())
-      .then((d) => {
-        setUser(d.user ?? null);
-        setDemoMode(Boolean(d.demoMode));
-      })
-      .catch(() => {});
+    let active = true;
+    const refresh = () => {
+      getAuthState()
+        .then((d) => {
+          if (!active) return;
+          setUser(d.user);
+          setDemoMode(d.demoMode);
+        })
+        .catch(() => {});
+    };
+
+    refresh();
+    window.addEventListener('attendpass-auth-changed', refresh);
+
+    const sb = getSupabaseBrowserClient();
+    const { data: sub } = sb
+      ? sb.auth.onAuthStateChange(() => refresh())
+      : { data: null };
+
+    return () => {
+      active = false;
+      window.removeEventListener('attendpass-auth-changed', refresh);
+      sub?.subscription.unsubscribe();
+    };
   }, [pathname]);
 
   async function handleLogout() {
-    await fetch('/api/auth/logout', { method: 'POST' });
+    await signOut();
     setUser(null);
+    window.dispatchEvent(new Event('attendpass-auth-changed'));
     router.push('/');
-    router.refresh();
   }
 
   const navLinks = [
@@ -57,7 +76,7 @@ export function Navbar() {
 
           <nav className="hidden items-center gap-1 sm:flex">
             {navLinks.map(({ href, label, icon: Icon }) => {
-              const active = pathname === href;
+              const active = pathname === href || pathname === `${href}/`;
               return (
                 <Link
                   key={href}
@@ -111,7 +130,7 @@ export function Navbar() {
       {/* Mobile Nav */}
       <nav className="flex items-center justify-around border-t border-slate-100 px-2 py-1.5 sm:hidden dark:border-slate-800">
         {navLinks.map(({ href, label, icon: Icon }) => {
-          const active = pathname === href;
+          const active = pathname === href || pathname === `${href}/`;
           return (
             <Link
               key={href}

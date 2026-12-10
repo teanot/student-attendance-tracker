@@ -3,29 +3,31 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Download, Plus, Trash2, Upload } from 'lucide-react';
 import { StaffGate } from '@/components/StaffGate';
+import {
+  clearRoster,
+  expireToken,
+  getAuthState,
+  listAllTokens,
+  listRoster,
+  listSessions,
+  updateSessionField,
+  uploadRosterCsv,
+  upsertSession,
+  type AuthState,
+} from '@/lib/client-backend';
 import type {
   AttendanceToken,
   PublicLectureSession,
   RosterEntry,
 } from '@/lib/types';
 
-interface AuthMeta {
-  isStaff: boolean;
-  demoMode: boolean;
-  allowedDomains: string[];
-  hasStaffPinConfigured: boolean;
-  ssoProvider: string | null;
-  ssoLabel: string;
-}
-
 export default function AdminPage() {
-  const [auth, setAuth] = useState<AuthMeta | null>(null);
+  const [auth, setAuth] = useState<AuthState | null>(null);
   const [sessions, setSessions] = useState<PublicLectureSession[]>([]);
   const [tokens, setTokens] = useState<AttendanceToken[]>([]);
   const [roster, setRoster] = useState<RosterEntry[]>([]);
   const [filterLecture, setFilterLecture] = useState<string>('');
 
-  // Create session form
   const [lectureId, setLectureId] = useState('');
   const [title, setTitle] = useState('');
   const [labDate, setLabDate] = useState('');
@@ -33,39 +35,35 @@ export default function AdminPage() {
   const [enforceRoster, setEnforceRoster] = useState(false);
   const [allowAnyDate, setAllowAnyDate] = useState(false);
 
-  // Roster CSV upload
   const [csvText, setCsvText] = useState(
-    'student_email,full_name,course_code\nalex@uni.edu,Alex Morgan,CS-401\nsam@uni.edu,Samira Patel,CS-401'
+    'student_email,full_name,course_code\nalex.morgan@haw-hamburg.de,Alex Morgan,CS-401\nsamira.patel@haw-hamburg.de,Samira Patel,CS-401'
   );
   const [rosterMsg, setRosterMsg] = useState<string | null>(null);
 
   const loadAuth = useCallback(async () => {
-    const res = await fetch('/api/auth/me');
-    const data = await res.json();
+    const data = await getAuthState();
     setAuth(data);
   }, []);
 
   const loadAll = useCallback(async () => {
-    const [sRes, tRes, rRes] = await Promise.all([
-      fetch('/api/sessions'),
-      fetch(`/api/tokens${filterLecture ? `?lecture_id=${encodeURIComponent(filterLecture)}` : ''}`),
-      fetch('/api/roster'),
+    const [sList, tList, rList] = await Promise.all([
+      listSessions(),
+      listAllTokens(filterLecture || undefined),
+      listRoster(),
     ]);
-    if (sRes.ok) setSessions((await sRes.json()).sessions ?? []);
-    if (tRes.ok) setTokens((await tRes.json()).tokens ?? []);
-    if (rRes.ok) setRoster((await rRes.json()).roster ?? []);
+    setSessions(sList);
+    setTokens(tList);
+    setRoster(rList);
   }, [filterLecture]);
 
   useEffect(() => {
     let active = true;
-    fetch('/api/auth/me')
-      .then((r) => r.json())
-      .then((data) => {
-        if (active) {
-          setAuth(data);
-          setLabDate((prev) => prev || new Date().toISOString().slice(0, 10));
-        }
-      });
+    getAuthState().then((data) => {
+      if (active) {
+        setAuth(data);
+        setLabDate((prev) => prev || new Date().toISOString().slice(0, 10));
+      }
+    });
     return () => {
       active = false;
     };
@@ -75,18 +73,14 @@ export default function AdminPage() {
     if (!auth?.isStaff) return;
     let active = true;
     Promise.all([
-      fetch('/api/sessions').then((r) => (r.ok ? r.json() : null)),
-      fetch(
-        `/api/tokens${
-          filterLecture ? `?lecture_id=${encodeURIComponent(filterLecture)}` : ''
-        }`
-      ).then((r) => (r.ok ? r.json() : null)),
-      fetch('/api/roster').then((r) => (r.ok ? r.json() : null)),
-    ]).then(([sData, tData, rData]) => {
+      listSessions(),
+      listAllTokens(filterLecture || undefined),
+      listRoster(),
+    ]).then(([sList, tList, rList]) => {
       if (!active) return;
-      if (sData) setSessions(sData.sessions ?? []);
-      if (tData) setTokens(tData.tokens ?? []);
-      if (rData) setRoster(rData.roster ?? []);
+      setSessions(sList);
+      setTokens(tList);
+      setRoster(rList);
     });
     return () => {
       active = false;
@@ -95,23 +89,17 @@ export default function AdminPage() {
 
   async function handleCreateSession(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch('/api/sessions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        lecture_id: lectureId,
-        title,
-        valid_for_lab_date: labDate,
-        step_seconds: stepSeconds,
-        enforce_roster: enforceRoster,
-        allow_any_date: allowAnyDate,
-      }),
+    await upsertSession({
+      lecture_id: lectureId,
+      title,
+      valid_for_lab_date: labDate,
+      step_seconds: stepSeconds,
+      enforce_roster: enforceRoster,
+      allow_any_date: allowAnyDate,
     });
-    if (res.ok) {
-      setLectureId('');
-      setTitle('');
-      loadAll();
-    }
+    setLectureId('');
+    setTitle('');
+    await loadAll();
   }
 
   async function toggleSessionField(
@@ -119,44 +107,31 @@ export default function AdminPage() {
     field: 'is_active' | 'enforce_roster' | 'allow_any_date',
     value: boolean
   ) {
-    await fetch(`/api/sessions/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ [field]: value }),
-    });
-    loadAll();
+    await updateSessionField(id, { [field]: value });
+    await loadAll();
   }
 
   async function handleUploadRoster(e: React.FormEvent) {
     e.preventDefault();
     setRosterMsg(null);
-    const res = await fetch('/api/roster', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ csv: csvText }),
-    });
-    const data = await res.json();
+    const res = await uploadRosterCsv(csvText);
     if (res.ok) {
-      setRosterMsg(`Imported ${data.count} roster entries.`);
-      loadAll();
+      setRosterMsg(`Imported ${res.count} roster entries.`);
+      await loadAll();
     } else {
-      setRosterMsg(data.error || 'Import failed.');
+      setRosterMsg(res.error || 'Import failed.');
     }
   }
 
   async function handleClearRoster() {
-    await fetch('/api/roster', { method: 'DELETE' });
+    await clearRoster();
     setRosterMsg('Roster cleared.');
-    loadAll();
+    await loadAll();
   }
 
   async function handleExpireToken(tokenId: string) {
-    await fetch(`/api/tokens/${encodeURIComponent(tokenId)}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'expire' }),
-    });
-    loadAll();
+    await expireToken(tokenId);
+    await loadAll();
   }
 
   function exportTokensCsv() {
@@ -212,9 +187,7 @@ export default function AdminPage() {
           demoMode={auth.demoMode}
           allowedDomains={auth.allowedDomains}
           hasStaffPinConfigured={auth.hasStaffPinConfigured}
-          ssoProvider={auth.ssoProvider}
-          ssoLabel={auth.ssoLabel}
-          redirectPath="/admin"
+          redirectPath="/admin/"
           onUnlocked={loadAuth}
         />
       </div>
@@ -232,7 +205,6 @@ export default function AdminPage() {
         </p>
       </div>
 
-      {/* Sessions */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <h2 className="text-base font-semibold">Lecture Sessions</h2>
 
@@ -364,7 +336,6 @@ export default function AdminPage() {
         </div>
       </section>
 
-      {/* Roster CSV */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-center justify-between">
           <div>
@@ -412,7 +383,6 @@ export default function AdminPage() {
         </form>
       </section>
 
-      {/* Tokens Audit Log */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-semibold">

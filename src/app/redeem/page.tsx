@@ -9,16 +9,12 @@ import {
   XCircle,
 } from 'lucide-react';
 import { StaffGate } from '@/components/StaffGate';
+import {
+  getAuthState,
+  redeemToken as redeemTokenBackend,
+  type AuthState,
+} from '@/lib/client-backend';
 import type { RedeemTokenResult } from '@/lib/types';
-
-interface AuthMeta {
-  isStaff: boolean;
-  demoMode: boolean;
-  allowedDomains: string[];
-  hasStaffPinConfigured: boolean;
-  ssoProvider: string | null;
-  ssoLabel: string;
-}
 
 interface ScanLogItem {
   id: string;
@@ -29,7 +25,7 @@ interface ScanLogItem {
 }
 
 export default function RedeemScannerPage() {
-  const [auth, setAuth] = useState<AuthMeta | null>(null);
+  const [auth, setAuth] = useState<AuthState | null>(null);
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [manualTokenId, setManualTokenId] = useState('');
@@ -42,21 +38,18 @@ export default function RedeemScannerPage() {
   const lastScannedRef = useRef<{ code: string; at: number }>({ code: '', at: 0 });
 
   const loadAuth = useCallback(async () => {
-    const res = await fetch('/api/auth/me');
-    const data = await res.json();
+    const data = await getAuthState();
     setAuth(data);
   }, []);
 
   useEffect(() => {
     let active = true;
-    fetch('/api/auth/me')
-      .then((r) => r.json())
-      .then((data) => {
-        if (active) {
-          setAuth(data);
-          setLabDate((prev) => prev || new Date().toISOString().slice(0, 10));
-        }
-      });
+    getAuthState().then((data) => {
+      if (active) {
+        setAuth(data);
+        setLabDate((prev) => prev || new Date().toISOString().slice(0, 10));
+      }
+    });
     return () => {
       active = false;
     };
@@ -67,7 +60,6 @@ export default function RedeemScannerPage() {
       const tokenId = rawTokenId.trim();
       if (!tokenId) return;
 
-      // Debounce rapid duplicate camera reads within 2.5 seconds
       const now = Date.now();
       if (
         lastScannedRef.current.code === tokenId &&
@@ -79,12 +71,7 @@ export default function RedeemScannerPage() {
 
       setSubmitting(true);
       try {
-        const res = await fetch('/api/tokens/redeem', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token_id: tokenId, lab_date: labDate }),
-        });
-        const data: RedeemTokenResult = await res.json();
+        const data = await redeemTokenBackend(tokenId, labDate);
         setLastResult(data);
         setScanLog((prev) => [
           {
@@ -100,7 +87,7 @@ export default function RedeemScannerPage() {
         setLastResult({
           ok: false,
           code: 'INTERNAL_ERROR',
-          message: 'Network error while verifying token.',
+          message: 'Error while verifying token.',
         });
       } finally {
         setSubmitting(false);
@@ -134,9 +121,7 @@ export default function RedeemScannerPage() {
         (decodedText) => {
           redeemToken(decodedText);
         },
-        () => {
-          // Ignore per-frame decode misses
-        }
+        () => {}
       );
       setCameraActive(true);
     } catch (err) {
@@ -177,9 +162,7 @@ export default function RedeemScannerPage() {
           demoMode={auth.demoMode}
           allowedDomains={auth.allowedDomains}
           hasStaffPinConfigured={auth.hasStaffPinConfigured}
-          ssoProvider={auth.ssoProvider}
-          ssoLabel={auth.ssoLabel}
-          redirectPath="/redeem"
+          redirectPath="/redeem/"
           onUnlocked={loadAuth}
         />
       </div>
@@ -211,7 +194,6 @@ export default function RedeemScannerPage() {
         </div>
       </div>
 
-      {/* Instant Green / Red Feedback Flash */}
       {lastResult && (
         <div
           className={`mb-6 flex items-center gap-4 rounded-2xl border-2 p-5 shadow-md transition-all ${
@@ -235,7 +217,6 @@ export default function RedeemScannerPage() {
       )}
 
       <div className="grid gap-6 md:grid-cols-2">
-        {/* Camera & Manual Input */}
         <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold">Camera QR Scanner</h2>
@@ -293,7 +274,6 @@ export default function RedeemScannerPage() {
           </form>
         </div>
 
-        {/* Recent Scan History */}
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <h2 className="mb-3 text-sm font-semibold">Recent Scans</h2>
           {scanLog.length === 0 ? (

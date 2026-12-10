@@ -2,13 +2,13 @@
 
 import { useState } from 'react';
 import { Mail, ShieldCheck, Sparkles } from 'lucide-react';
-import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
+import { demoLogin } from '@/lib/client-backend';
+import { getAppBaseUrl } from '@/lib/config';
+import { getSupabaseBrowserClient } from '@/lib/supabase-browser';
 
 interface AuthGateProps {
   demoMode: boolean;
   allowedDomains: string[];
-  ssoProvider?: string | null;
-  ssoLabel?: string;
   redirectPath?: string;
   onSuccess?: () => void;
   title?: string;
@@ -18,9 +18,7 @@ interface AuthGateProps {
 export function AuthGate({
   demoMode,
   allowedDomains,
-  ssoProvider,
-  ssoLabel = 'University SSO',
-  redirectPath = '/passes',
+  redirectPath = '/passes/',
   onSuccess,
   title = 'University Sign In',
   subtitle,
@@ -43,16 +41,12 @@ export function AuthGate({
 
     try {
       if (demoMode) {
-        const res = await fetch('/api/auth/demo-login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, name }),
-        });
-        const data = await res.json();
+        const res = await demoLogin(email, name);
         if (!res.ok) {
-          setError(data.error || 'Sign in failed.');
+          setError(res.error || 'Sign in failed.');
           return;
         }
+        window.dispatchEvent(new Event('attendpass-auth-changed'));
         onSuccess?.();
         return;
       }
@@ -66,15 +60,16 @@ export function AuthGate({
         }
       }
 
-      const supabase = createSupabaseBrowserClient();
+      const supabase = getSupabaseBrowserClient();
       if (!supabase) {
         setError('Supabase client is not configured.');
         return;
       }
 
-      const callbackUrl = `${window.location.origin}/api/auth/callback?next=${encodeURIComponent(
-        redirectPath
-      )}`;
+      const normalizedRedirect = redirectPath.startsWith('/')
+        ? redirectPath
+        : `/${redirectPath}`;
+      const callbackUrl = `${getAppBaseUrl()}${normalizedRedirect}`;
 
       const { error: otpError } = await supabase.auth.signInWithOtp({
         email: normalized,
@@ -100,7 +95,7 @@ export function AuthGate({
     setError(null);
     setLoading(true);
     try {
-      const supabase = createSupabaseBrowserClient();
+      const supabase = getSupabaseBrowserClient();
       if (!supabase) {
         setError('Supabase client is not configured.');
         return;
@@ -114,27 +109,10 @@ export function AuthGate({
         setError(verifyError.message);
         return;
       }
+      window.dispatchEvent(new Event('attendpass-auth-changed'));
       onSuccess?.();
     } finally {
       setLoading(false);
-    }
-  }
-
-  async function handleSsoLogin() {
-    setError(null);
-    const supabase = createSupabaseBrowserClient();
-    if (!supabase || !ssoProvider) return;
-
-    const callbackUrl = `${window.location.origin}/api/auth/callback?next=${encodeURIComponent(
-      redirectPath
-    )}`;
-
-    const { error: ssoError } = await supabase.auth.signInWithOAuth({
-      provider: ssoProvider as Parameters<typeof supabase.auth.signInWithOAuth>[0]['provider'],
-      options: { redirectTo: callbackUrl },
-    });
-    if (ssoError) {
-      setError(ssoError.message);
     }
   }
 
@@ -158,9 +136,14 @@ export function AuthGate({
         <div className="mb-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
           <Sparkles className="mt-0.5 h-4 w-4 shrink-0" />
           <div>
-            <strong>Demo Mode Active:</strong> Instant sign-in without email delivery.
-            Try <code className="font-mono">alex@{allowedDomains[0] || 'uni.edu'}</code>{' '}
-            (student) or <code className="font-mono">prof@{allowedDomains[0] || 'uni.edu'}</code>{' '}
+            <strong>Demo Mode Active:</strong> Instant browser-local sign-in. Try{' '}
+            <code className="font-mono">
+              alex@{allowedDomains[0] === '*' ? 'haw-hamburg.de' : allowedDomains[0]}
+            </code>{' '}
+            (student) or{' '}
+            <code className="font-mono">
+              prof@{allowedDomains[0] === '*' ? 'haw-hamburg.de' : allowedDomains[0]}
+            </code>{' '}
             (staff).
           </div>
         </div>
@@ -226,7 +209,11 @@ export function AuthGate({
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder={`alex@${allowedDomains[0] === '*' ? 'uni.edu' : allowedDomains[0] || 'uni.edu'}`}
+                placeholder={`alex@${
+                  allowedDomains[0] === '*'
+                    ? 'haw-hamburg.de'
+                    : allowedDomains[0] || 'haw-hamburg.de'
+                }`}
                 className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
               />
             </div>
@@ -264,16 +251,6 @@ export function AuthGate({
               ? 'Continue with University Email'
               : 'Send Magic Sign-In Link'}
           </button>
-
-          {!demoMode && ssoProvider && (
-            <button
-              type="button"
-              onClick={handleSsoLogin}
-              className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-            >
-              Sign in with {ssoLabel}
-            </button>
-          )}
         </form>
       )}
     </div>

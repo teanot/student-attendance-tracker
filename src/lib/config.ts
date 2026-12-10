@@ -1,12 +1,15 @@
 export function isDemoMode(): boolean {
-  if (process.env.DEMO_MODE === 'true') {
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === 'true' || process.env.DEMO_MODE === 'true') {
     return true;
   }
-  return !process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY;
+  return !process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 }
 
 export function getAllowedEmailDomains(): string[] {
-  const raw = process.env.ALLOWED_EMAIL_DOMAIN ?? 'uni.edu';
+  const raw =
+    process.env.NEXT_PUBLIC_ALLOWED_EMAIL_DOMAIN ??
+    process.env.ALLOWED_EMAIL_DOMAIN ??
+    'haw-hamburg.de';
   return raw
     .split(',')
     .map((d) => d.trim().toLowerCase().replace(/^@/, ''))
@@ -30,7 +33,10 @@ export function isEmailAllowed(email: string): boolean {
 }
 
 export function getStaffEmails(): string[] {
-  const raw = process.env.STAFF_EMAILS ?? 'prof@uni.edu,ta@uni.edu';
+  const raw =
+    process.env.NEXT_PUBLIC_STAFF_EMAILS ??
+    process.env.STAFF_EMAILS ??
+    'prof@haw-hamburg.de,ta@haw-hamburg.de';
   return raw
     .split(',')
     .map((e) => e.trim().toLowerCase())
@@ -42,15 +48,12 @@ export function isConfiguredStaffEmail(email: string): boolean {
 }
 
 export function getStaffPin(): string | null {
-  const pin = process.env.STAFF_PIN?.trim();
-  return pin && pin.length > 0 ? pin : null;
+  const pin = (process.env.NEXT_PUBLIC_STAFF_PIN ?? process.env.STAFF_PIN ?? '2468').trim();
+  return pin.length > 0 ? pin : null;
 }
 
-/**
- * Returns today's date in YYYY-MM-DD format in the configured APP_TIMEZONE.
- */
 export function getTodayDateString(now: Date = new Date()): string {
-  const timeZone = process.env.APP_TIMEZONE || 'UTC';
+  const timeZone = process.env.NEXT_PUBLIC_APP_TIMEZONE || process.env.APP_TIMEZONE || 'Europe/Berlin';
   try {
     const parts = new Intl.DateTimeFormat('en-CA', {
       timeZone,
@@ -66,19 +69,17 @@ export function getTodayDateString(now: Date = new Date()): string {
       return `${year}-${month}-${day}`;
     }
   } catch {
-    // Fallback to UTC ISO date if invalid timezone is provided
+    // Fallback
   }
   return now.toISOString().slice(0, 10);
 }
 
-export function getAppBaseUrl(requestOrigin?: string): string {
-  if (process.env.NEXT_PUBLIC_APP_URL) {
-    return process.env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, '');
+export function getAppBaseUrl(): string {
+  if (typeof window !== 'undefined') {
+    const basePath = process.env.NEXT_PUBLIC_BASE_PATH?.replace(/\/+$/, '') || '';
+    return `${window.location.origin}${basePath}`;
   }
-  if (requestOrigin) {
-    return requestOrigin.replace(/\/+$/, '');
-  }
-  return 'http://localhost:3000';
+  return process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, '') || 'http://localhost:3000';
 }
 
 export function deriveDisplayNameFromEmail(email: string): string {

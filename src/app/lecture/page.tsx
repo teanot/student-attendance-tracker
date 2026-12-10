@@ -12,31 +12,18 @@ import {
 } from 'lucide-react';
 import { QrCodeDisplay } from '@/components/QrCodeDisplay';
 import { StaffGate } from '@/components/StaffGate';
+import {
+  getAuthState,
+  getLectureQrPayload,
+  listSessions,
+  upsertSession,
+  type AuthState,
+  type QrPayload,
+} from '@/lib/client-backend';
 import type { PublicLectureSession } from '@/lib/types';
 
-interface AuthMeta {
-  isStaff: boolean;
-  demoMode: boolean;
-  allowedDomains: string[];
-  hasStaffPinConfigured: boolean;
-  ssoProvider: string | null;
-  ssoLabel: string;
-}
-
-interface QrPayload {
-  lecture_id: string;
-  title: string;
-  is_active: boolean;
-  valid_for_lab_date: string;
-  step_seconds: number;
-  code: string;
-  claim_url: string;
-  seconds_remaining: number;
-  claimed_count: number;
-}
-
 export default function LectureProjectorPage() {
-  const [auth, setAuth] = useState<AuthMeta | null>(null);
+  const [auth, setAuth] = useState<AuthState | null>(null);
   const [sessions, setSessions] = useState<PublicLectureSession[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
   const [qrData, setQrData] = useState<QrPayload | null>(null);
@@ -44,7 +31,6 @@ export default function LectureProjectorPage() {
   const [fullscreen, setFullscreen] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // Quick new-session form
   const [showNewForm, setShowNewForm] = useState(false);
   const [newId, setNewId] = useState('');
   const [newTitle, setNewTitle] = useState('');
@@ -52,39 +38,27 @@ export default function LectureProjectorPage() {
   const [newStepSeconds, setNewStepSeconds] = useState(30);
 
   const loadAuth = useCallback(async () => {
-    const res = await fetch('/api/auth/me');
-    const data = await res.json();
+    const data = await getAuthState();
     setAuth(data);
-  }, []);
-
-  const loadSessions = useCallback(async () => {
-    const res = await fetch('/api/sessions');
-    if (!res.ok) return;
-    const data = await res.json();
-    const list: PublicLectureSession[] = data.sessions ?? [];
-    setSessions(list);
-    setSelectedId((prev) => prev || list[0]?.lecture_id || '');
   }, []);
 
   const loadQr = useCallback(async (lectureId: string) => {
     if (!lectureId) return;
-    const res = await fetch(`/api/sessions/${encodeURIComponent(lectureId)}/qr`);
-    if (!res.ok) return;
-    const data: QrPayload = await res.json();
-    setQrData(data);
-    setCountdown(data.seconds_remaining);
+    const data = await getLectureQrPayload(lectureId);
+    if (data) {
+      setQrData(data);
+      setCountdown(data.seconds_remaining);
+    }
   }, []);
 
   useEffect(() => {
     let active = true;
-    fetch('/api/auth/me')
-      .then((r) => r.json())
-      .then((data) => {
-        if (active) {
-          setAuth(data);
-          setNewLabDate((prev) => prev || new Date().toISOString().slice(0, 10));
-        }
-      });
+    getAuthState().then((data) => {
+      if (active) {
+        setAuth(data);
+        setNewLabDate((prev) => prev || new Date().toISOString().slice(0, 10));
+      }
+    });
     return () => {
       active = false;
     };
@@ -93,14 +67,11 @@ export default function LectureProjectorPage() {
   useEffect(() => {
     if (!auth?.isStaff) return;
     let active = true;
-    fetch('/api/sessions')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!active || !data) return;
-        const list: PublicLectureSession[] = data.sessions ?? [];
-        setSessions(list);
-        setSelectedId((prev) => prev || list[0]?.lecture_id || '');
-      });
+    listSessions().then((list) => {
+      if (!active) return;
+      setSessions(list);
+      setSelectedId((prev) => prev || list[0]?.lecture_id || '');
+    });
     return () => {
       active = false;
     };
@@ -109,19 +80,16 @@ export default function LectureProjectorPage() {
   useEffect(() => {
     if (!auth?.isStaff || !selectedId) return;
     let active = true;
-    fetch(`/api/sessions/${encodeURIComponent(selectedId)}/qr`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: QrPayload | null) => {
-        if (!active || !data) return;
-        setQrData(data);
-        setCountdown(data.seconds_remaining);
-      });
+    getLectureQrPayload(selectedId).then((data) => {
+      if (!active || !data) return;
+      setQrData(data);
+      setCountdown(data.seconds_remaining);
+    });
     return () => {
       active = false;
     };
   }, [auth?.isStaff, selectedId]);
 
-  // 1-second tick countdown + auto-refresh on rotation
   useEffect(() => {
     if (!auth?.isStaff || !selectedId) return;
     const timer = setInterval(() => {
@@ -138,24 +106,18 @@ export default function LectureProjectorPage() {
 
   async function handleCreateSession(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch('/api/sessions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        lecture_id: newId,
-        title: newTitle,
-        valid_for_lab_date: newLabDate,
-        step_seconds: newStepSeconds,
-      }),
+    const created = await upsertSession({
+      lecture_id: newId,
+      title: newTitle,
+      valid_for_lab_date: newLabDate,
+      step_seconds: newStepSeconds,
     });
-    if (res.ok) {
-      const data = await res.json();
-      setShowNewForm(false);
-      setNewId('');
-      setNewTitle('');
-      await loadSessions();
-      setSelectedId(data.session.lecture_id);
-    }
+    setShowNewForm(false);
+    setNewId('');
+    setNewTitle('');
+    const list = await listSessions();
+    setSessions(list);
+    setSelectedId(created.lecture_id);
   }
 
   async function handleCopyUrl() {
@@ -180,9 +142,7 @@ export default function LectureProjectorPage() {
           demoMode={auth.demoMode}
           allowedDomains={auth.allowedDomains}
           hasStaffPinConfigured={auth.hasStaffPinConfigured}
-          ssoProvider={auth.ssoProvider}
-          ssoLabel={auth.ssoLabel}
-          redirectPath="/lecture"
+          redirectPath="/lecture/"
           onUnlocked={loadAuth}
         />
       </div>
@@ -201,7 +161,6 @@ export default function LectureProjectorPage() {
           : 'mx-auto max-w-5xl px-4 py-8'
       }
     >
-      {/* Controls Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <select
@@ -255,7 +214,6 @@ export default function LectureProjectorPage() {
         </div>
       </div>
 
-      {/* New Lecture Inline Form */}
       {showNewForm && !fullscreen && (
         <form
           onSubmit={handleCreateSession}
@@ -304,7 +262,6 @@ export default function LectureProjectorPage() {
         </form>
       )}
 
-      {/* Main Projector Display */}
       {qrData && (
         <div
           className={`mt-6 flex flex-col items-center rounded-3xl border p-8 text-center ${
@@ -337,7 +294,6 @@ export default function LectureProjectorPage() {
             />
           </div>
 
-          {/* Countdown Progress */}
           <div className="mt-6 w-full max-w-sm">
             <div className="mb-1.5 flex items-center justify-between text-xs font-medium">
               <span className="text-slate-500 dark:text-slate-400">
@@ -355,7 +311,6 @@ export default function LectureProjectorPage() {
             </div>
           </div>
 
-          {/* Copyable Link */}
           <div className="mt-5 flex max-w-xl items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-950">
             <a
               href={qrData.claim_url}
