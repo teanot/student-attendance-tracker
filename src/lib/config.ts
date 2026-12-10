@@ -7,13 +7,14 @@ export function isDemoMode(): boolean {
 
 export function getAllowedEmailDomains(): string[] {
   const raw =
-    process.env.NEXT_PUBLIC_ALLOWED_EMAIL_DOMAIN ??
-    process.env.ALLOWED_EMAIL_DOMAIN ??
+    process.env.NEXT_PUBLIC_ALLOWED_EMAIL_DOMAIN?.trim() ||
+    process.env.ALLOWED_EMAIL_DOMAIN?.trim() ||
     'haw-hamburg.de';
-  return raw
+  const domains = raw
     .split(',')
     .map((d) => d.trim().toLowerCase().replace(/^@/, ''))
     .filter(Boolean);
+  return domains.length > 0 ? domains : ['haw-hamburg.de'];
 }
 
 export function isEmailAllowed(email: string): boolean {
@@ -34,8 +35,8 @@ export function isEmailAllowed(email: string): boolean {
 
 export function getStaffEmails(): string[] {
   const raw =
-    process.env.NEXT_PUBLIC_STAFF_EMAILS ??
-    process.env.STAFF_EMAILS ??
+    process.env.NEXT_PUBLIC_STAFF_EMAILS?.trim() ||
+    process.env.STAFF_EMAILS?.trim() ||
     'prof@haw-hamburg.de,ta@haw-hamburg.de';
   return raw
     .split(',')
@@ -48,7 +49,11 @@ export function isConfiguredStaffEmail(email: string): boolean {
 }
 
 export function getStaffPin(): string | null {
-  const pin = (process.env.NEXT_PUBLIC_STAFF_PIN ?? process.env.STAFF_PIN ?? '2468').trim();
+  const pin = (
+    process.env.NEXT_PUBLIC_STAFF_PIN?.trim() ||
+    process.env.STAFF_PIN?.trim() ||
+    '2468'
+  ).trim();
   return pin.length > 0 ? pin : null;
 }
 

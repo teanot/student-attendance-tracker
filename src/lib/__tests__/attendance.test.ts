@@ -62,4 +62,10 @@ describe('University email domain validation', () => {
     process.env.ALLOWED_EMAIL_DOMAIN = '*';
     expect(isEmailAllowed('student@gmail.com')).toBe(true);
   });
+
+  it('falls back to haw-hamburg.de when env var is empty string', () => {
+    process.env.ALLOWED_EMAIL_DOMAIN = '';
+    expect(isEmailAllowed('alex@haw-hamburg.de')).toBe(true);
+    expect(isEmailAllowed('alex@gmail.com')).toBe(false);
+  });
 });
