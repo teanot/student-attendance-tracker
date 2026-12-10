@@ -51,7 +51,7 @@ export interface EnrichedToken extends AttendanceToken {
   lecture_title?: string;
 }
 
-const DEMO_DB_KEY = 'attendpass_demo_db_v1';
+const DEMO_DB_KEY = 'attendpass_demo_db_v2';
 const DEMO_USER_KEY = 'attendpass_demo_user_v1';
 const DEMO_STAFF_PIN_KEY = 'attendpass_staff_pin_unlocked_v1';
 
@@ -82,7 +82,8 @@ function loadDemoDb(): DemoDb {
       {
         lecture_id: 'LECTURE_12',
         title: 'Lecture 12 — Distributed Systems & Consensus',
-        totp_secret: generateTotpSecretWeb(),
+        // Deterministic secret in Demo Mode so scanning from a phone works without Supabase
+        totp_secret: 'attendpass-demo-lecture-12-secret-key',
         step_seconds: 30,
         valid_for_lab_date: today,
         allow_any_date: false,
